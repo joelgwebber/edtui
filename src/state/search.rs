@@ -31,6 +31,10 @@ impl SearchState {
 
     pub(crate) fn trigger_search(&mut self, lines: &Lines) {
         let pattern: Vec<char> = self.pattern.chars().collect();
+        if pattern.is_empty() {
+            self.matches.clear();
+            return;
+        }
         self.matches = lines
             .match_indices(&pattern)
             .map(|(_, index)| index)
@@ -65,32 +69,33 @@ impl SearchState {
         self.selected_index.and_then(|i| self.matches.get(i))
     }
 
-    pub(crate) fn next(&mut self) -> Option<&Index2> {
-        if let Some(selected) = self.selected_index {
-            let new_selected = if selected + 1 >= self.matches.len() {
-                0
+    /// Moves to the first match strictly after `cursor`, wrapping to the first
+    /// match. The matches are recomputed from `lines` first, so edits made since
+    /// the pattern was typed are respected.
+    pub(crate) fn next(&mut self, lines: &Lines, cursor: Index2) -> Option<&Index2> {
+        self.trigger_search(lines);
+        let i = self.matches.iter().position(|index| *index > cursor).or(
+            if self.matches.is_empty() {
+                None
             } else {
-                selected + 1
-            };
-            self.selected_index = Some(new_selected);
-            return self.matches.get(new_selected);
-        }
-        None
+                Some(0)
+            },
+        )?;
+        self.selected_index = Some(i);
+        self.matches.get(i)
     }
 
-    pub(crate) fn previous(&mut self) -> Option<&Index2> {
-        let len = self.matches.len();
-        if len == 0 {
-            return None;
-        }
-
-        let new_selected = match self.selected_index {
-            Some(0) | None => len - 1,
-            Some(i) => i - 1,
-        };
-
-        self.selected_index = Some(new_selected);
-        self.matches.get(new_selected)
+    /// Moves to the last match strictly before `cursor`, wrapping to the last
+    /// match. The matches are recomputed from `lines` first.
+    pub(crate) fn previous(&mut self, lines: &Lines, cursor: Index2) -> Option<&Index2> {
+        self.trigger_search(lines);
+        let i = self
+            .matches
+            .iter()
+            .rposition(|index| *index < cursor)
+            .or(self.matches.len().checked_sub(1))?;
+        self.selected_index = Some(i);
+        self.matches.get(i)
     }
 }
 
